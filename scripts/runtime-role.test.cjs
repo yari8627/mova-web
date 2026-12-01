@@ -1,5 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
-const {loader}=require('./push-test-fixture.cjs');
+const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
+function loader(overrides={},globals={}){const cache={};return function load(file){file=path.resolve(file);if(cache[file])return cache[file];const box={exports:{},require(name){if(name in overrides)return overrides[name];if(name.startsWith('.')){const resolved=path.resolve(path.dirname(file),name);if(resolved in overrides)return overrides[resolved];return load(resolved+'.ts');}return require(name);},Buffer,atob,btoa,Date,Intl,URL,Request,Response,ReadableStream,TextEncoder,AbortController,setTimeout,clearTimeout,process:{env:{}},crypto:require('node:crypto').webcrypto,...globals};cache[file]=box.exports;vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,box,{filename:file});return box.exports;};}
 const origin='https://mova-web-flax.vercel.app';
 function harness(){
  const env={VERCEL_ENV:'production',NAMI_RUNTIME_ATTESTATION_ENABLED:'true',NAMI_RUNTIME_ATTESTATION_USER_ID:'pilot',NAMI_RUNTIME_ATTESTATION_UNTIL:new Date(Date.now()+600000).toISOString()};

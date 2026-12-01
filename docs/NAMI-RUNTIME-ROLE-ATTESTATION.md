@@ -1,5 +1,13 @@
 # Temporary runtime-role attestation (not deployed)
 
+## Isolated release package — 2026-12-02
+
+Production Vercel overview freshly confirmed 4e91be15ca40dabc79a885a3c9497953dcc2b157 on mova-web-flax.vercel.app. Local branch `codex/nami-runtime-diagnostic-release` starts at that exact commit, cherry-picks only diagnostic 6cb9617, then makes the test loader standalone (no Push test-fixture dependency). Only this document, the route and its test differ from Production. No Push migration, scheduler, configuration, client or Prisma changes; no suspended Gmail/password/Brevo commits. Two pre-existing untracked documents remain excluded: deploy from the committed tree, not the dirty workspace directory.
+
+Safe initial configuration to review (NOT applied): `NAMI_RUNTIME_ATTESTATION_ENABLED=false`, `NAMI_RUNTIME_ATTESTATION_USER_ID` unset, `NAMI_RUNTIME_ATTESTATION_UNTIL=1970-01-01T00:00:00.000Z`. An empty identity or expired deadline denies access. The exact pilot ID is not yet attested and must not be invented. Activation requires privately obtaining that ID from the pilot's existing authenticated account context and choosing a fresh UTC deadline for the authorized deployment window; never use a placeholder as an enabled identity.
+
+Immediate shutdown is not an environment-variable edit alone: Vercel functions retain deployment configuration. After authorization, rollback the canonical domain to the verified pre-diagnostic deployment to remove the route there. Old deployment URLs can remain live until expiry; for an immediate block there too, the pilot can revoke other sessions in Security then log out (existing server session revocation), and must not sign in again during the remaining window. An already authorized in-flight read may complete within its bounded timeout. Alternatively remove/protect the diagnostic deployment through an expressly authorized Vercel action. Do not promise instantaneous cancellation of in-flight SQL. Follow with a release removing the endpoint and removal of the three configuration names; the hard expiry still denies all requests automatically. No logout, revocation, rollback or Vercel changes performed during preparation.
+
 This diagnostic imports the exact shared `lib/prisma.ts` singleton used by NAMI endpoints. It never reads, prints or exports DATABASE_URL, changes credentials, connects through a dashboard identity, or selects application content. It authenticates by reading only userId/expiry from the existing hashed session lookup; those fields are never returned. Production role remains **NOT ATTESTED** until an authorized Production request succeeds.
 
 ## Access and lifecycle
@@ -35,3 +43,5 @@ Every fixed query runs within Prisma's existing connection transaction. First st
 
 
 Local result: 8/8 tests PASS, TypeScript --noEmit PASS, Next production build PASS (49 static pages). Initial sandbox EPERM on .next resolved by authorized local build escalation. No Production request executed.
+
+Isolated baseline validation: standalone tests 8/8 PASS; Prisma generated from 4e91be1 schema; Next build including type validation PASS (48 static pages). Production, secrets and database untouched.
