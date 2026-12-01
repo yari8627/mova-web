@@ -1,0 +1,37 @@
+# Temporary runtime-role attestation (not deployed)
+
+This diagnostic imports the exact shared `lib/prisma.ts` singleton used by NAMI endpoints. It never reads, prints or exports DATABASE_URL, changes credentials, connects through a dashboard identity, or selects application content. It authenticates by reading only userId/expiry from the existing hashed session lookup; those fields are never returned. Production role remains **NOT ATTESTED** until an authorized Production request succeeds.
+
+## Access and lifecycle
+
+POST `/api/internal/runtime-role` only. GET is unsupported. Default is 404. Requires all three **non-secret, server-only configuration variables** below plus VERCEL_ENV=production, the exact Production origin, same-origin browser metadata, an existing valid NAMI login matching the configured pilot, an empty body and no query parameters. No new dependency or credential. No public UI, arbitrary SQL input, error details, logging or persistence. Response is private/no-store. This is a network route with restrictive authorization, not a private-network endpoint. It can be called repeatedly by the pilot during its short window; it is not globally single-use. Every transaction has a 2-second queue wait, 5-second transaction budget and 3-second statement timeout.
+
+- `NAMI_RUNTIME_ATTESTATION_ENABLED=true` only for the explicitly authorized diagnostic deployment (missing/false disables).
+- `NAMI_RUNTIME_ATTESTATION_USER_ID`: exact existing authorized pilot user ID; never select the first registered user or permit all logged-in users. Configure privately in Vercel, not NEXT_PUBLIC or source code. Obtain it through an already authorized account-management path; do not query unrelated users.
+- `NAMI_RUNTIME_ATTESTATION_UNTIL`: explicit UTC ISO timestamp. Requests allowed only in the final 15 minutes before that timestamp; expired/malformed or farther-future timestamps deny access. Plan the deployment and check around this window; no expiry extension without approval.
+
+These variables are **not configured by this change**. Production Secret DATABASE_URL is left intact. No need to reveal or copy it. Existing Push/VAPID/AES configuration and tables are not required.
+
+## Controlled execution after separate approval
+
+1. Verify the currently active Production deployment/commit. Prepare a release based on that exact baseline containing **only this diagnostic commit's route/test/documentation**, not the whole unreleased Push branch. Review the diff before deployment; never overwrite newer Production changes. No schema migration.
+2. With explicit authorization configure the three variables for Production only and deploy that reviewed diagnostic release on mova-web. Verify Ready and the canonical domain; verify this deployment uses the existing Production DATABASE_URL unchanged. Do not use Preview to attest Production.
+3. During the authorized window, the pilot signs in normally at `https://mova-web-flax.vercel.app`. In that page's browser developer console execute:
+
+   ```js
+   fetch('/api/internal/runtime-role', { method: 'POST', credentials: 'same-origin', cache: 'no-store' })
+     .then(async r => ({ status: r.status, result: await r.json() }))
+   ```
+
+   Browser provides Origin/Sec-Fetch-Site and existing HttpOnly cookie; never copy cookies or tokens. Inspect only the returned role names, flags and table privileges. No Gmail reads or notification sends. A 403/404 is a failed attestation, not evidence about the DB role.
+4. Require identity[0].read_only=true. Compare current_user/session_user, BYPASSRLS/superuser flags, schema_create and ownership of User/AuthSession with the SQL proposal. The proposal requires the existing owner. New Push tables may be absent: NULL privilege fields mean not yet applicable, **not PASS**. After any separately authorized migration, repeat under a new authorized window to verify runtime owner and SELECT/INSERT/UPDATE/DELETE on Push tables. This route does not certify every ACL, other roles' privileges or schema compatibility; use the reviewed catalog preflight alongside it. Broad owner/BYPASSRLS access remains a trusted-server risk, not per-user database isolation.
+5. After inspection remove the three variables and remove `app/api/internal/runtime-role/route.ts` in the subsequent reviewed release. Expiry automatically stops requests even before removal. Removing variables alone requires a deployment to affect existing functions. Do not leave an enabled diagnostic deployment available through aliases; expiry applies to those too. No diagnostic results stored server-side.
+
+Every fixed query runs within Prisma's existing connection transaction. First statement is SET TRANSACTION READ ONLY; a private sentinel exception deliberately triggers Prisma ROLLBACK after successful catalog reads. No successful COMMIT path, DDL, DML, privilege changes or external side effects. Generic errors disclose neither Prisma errors nor connection metadata.
+
+## Local checks
+
+`node --test scripts/runtime-role.test.cjs`: 8 tests for disabled/Preview configuration, bounded expiry, CSRF, arbitrary SQL/body/query rejection, absent/expired/non-pilot sessions, fixed SQL ordering, rollback on success/error and sanitized/no-store results. These are mocks; they do not attest a live Production role. Typecheck and production build must pass before any diagnostic release authorization.
+
+
+Local result: 8/8 tests PASS, TypeScript --noEmit PASS, Next production build PASS (49 static pages). Initial sandbox EPERM on .next resolved by authorized local build escalation. No Production request executed.
