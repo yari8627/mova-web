@@ -1,5 +1,17 @@
 # Temporary runtime-role attestation (not deployed)
 
+## Absolute deadline hardening — supersedes expiry instructions below
+
+This package has a hard-coded maximum `2026-12-02T23:00:00.000Z` (midnight between 2 and 3 December 2026, Europe/Rome). Chosen to allow the current review day without leaving a reusable diagnostic package. Effective expiry is the minimum of configured UNTIL and this constant; the configured 15-minute window is still required. Missing/malformed configuration fails closed. Environment changes and redeploying this same source cannot extend the maximum; a later date requires a reviewed code change and new authorization. Deploy after the maximum remains disabled and cannot attest anything.
+
+Expiry is checked on each request, after cookie retrieval and before returning successful results. Requests at or after the boundary receive 404 without catalog access; a read started earlier may finish/rollback within the bounded transaction timeout, but its results are withheld if expiry passed. This relies on Vercel's server clock, not the client clock. It also applies to warm instances and old URLs of deployments **containing this hardened package**; it cannot retrofit an older unpatched source version. No diagnostic version has been deployed by this work: publish only the hardened candidate, never the earlier unhardened commits.
+
+Initial authorized deploy: keep ENABLED=false, USER_ID unset, UNTIL=1970-01-01T00:00:00.000Z. For separately authorized activation, set the verified pilot privately, ENABLED=true and a fresh UTC UNTIL no later than the maximum, within the intended 15-minute window; deploy and verify Ready with enough time left. Do not invent identity or prolong the constant just because a deployment was late. Existing authentication/origin/Production-only checks remain unchanged. No arbitrary SQL input or Secret output added.
+
+Next release removal: delete `app/api/internal/runtime-role/route.ts`, delete its dedicated test, and retain this document only as a historical record; remove the three diagnostic variable names under explicit approval and deploy that reviewed removal commit. Verify endpoint returns 404 on the canonical domain. Maximum expiry protects retained URLs of this hardened deployment even before removal. Rollback/session revocation instructions below remain available before expiry. No removal or deployment is executed now.
+
+Validation: 13/13 targeted tests PASS, including exact boundary, later requests with extended environment deadline, earlier configured expiry, warm-instance checks and expiry during catalog reads. Typecheck PASS. Role remains NOT ATTESTED; no Production query, configuration, push or deploy performed.
+
 ## Isolated release package — 2026-12-02
 
 Production Vercel overview freshly confirmed 4e91be15ca40dabc79a885a3c9497953dcc2b157 on mova-web-flax.vercel.app. Local branch `codex/nami-runtime-diagnostic-release` starts at that exact commit, cherry-picks only diagnostic 6cb9617, then makes the test loader standalone (no Push test-fixture dependency). Only this document, the route and its test differ from Production. No Push migration, scheduler, configuration, client or Prisma changes; no suspended Gmail/password/Brevo commits. Two pre-existing untracked documents remain excluded: deploy from the committed tree, not the dirty workspace directory.

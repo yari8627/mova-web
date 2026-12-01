@@ -5,6 +5,8 @@ import { prisma } from "../../../../lib/prisma";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const origin = "https://mova-web-flax.vercel.app";
+// Package hard stop: changing Vercel variables cannot extend this deadline.
+const maximumDeadline = Date.parse("2026-12-02T23:00:00.000Z");
 const reply = (body: unknown, status: number) => Response.json(body, {
   status, headers: { "Cache-Control": "private, no-store", "Vary": "Cookie", "X-Content-Type-Options": "nosniff" },
 });
@@ -13,9 +15,11 @@ const reply = (body: unknown, status: number) => Response.json(body, {
 export async function POST(request: Request) {
   const until = Date.parse(process.env.NAMI_RUNTIME_ATTESTATION_UNTIL || "");
   const pilot = process.env.NAMI_RUNTIME_ATTESTATION_USER_ID;
+  const effectiveDeadline = Math.min(until, maximumDeadline);
   const remaining = until - Date.now();
+  const expired = () => !Number.isFinite(effectiveDeadline) || Date.now() >= effectiveDeadline;
   if (process.env.VERCEL_ENV !== "production" || process.env.NAMI_RUNTIME_ATTESTATION_ENABLED !== "true" ||
-      !pilot || !Number.isFinite(remaining) || remaining <= 0 || remaining > 15 * 60_000) return reply({ error: "Unavailable" }, 404);
+      !pilot || expired() || !Number.isFinite(remaining) || remaining <= 0 || remaining > 15 * 60_000) return reply({ error: "Unavailable" }, 404);
   const url = new URL(request.url);
   if (url.origin !== origin || request.headers.get("origin") !== origin ||
       request.headers.get("sec-fetch-site") !== "same-origin" || url.search || request.body !== null) return reply({ error: "Forbidden" }, 403);
@@ -24,6 +28,7 @@ export async function POST(request: Request) {
   try {
     const token = (await cookies()).get("mova_session")?.value;
     if (!token) return reply({ error: "Forbidden" }, 403);
+    if (expired()) return reply({ error: "Unavailable" }, 404);
     await prisma.$transaction(async tx => {
       // First statement: all subsequent reads, including authentication, are read-only.
       await tx.$executeRaw`SET TRANSACTION READ ONLY`;
@@ -53,6 +58,7 @@ export async function POST(request: Request) {
       throw rollback; // Prisma rolls back even on success; never commit this diagnostic.
     }, { maxWait: 2000, timeout: 5000 });
   } catch (error) {
+    if (expired()) return reply({ error: "Unavailable" }, 404);
     if (error === rollback && result) return reply(result, 200);
     // Never return/log database errors, session identifiers or connection details.
     return reply({ error: "Attestation unavailable or access denied" }, 403);
