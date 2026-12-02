@@ -1,5 +1,13 @@
 # Temporary runtime-role attestation (not deployed)
 
+## Closure — 2026-12-02
+
+Historical instructions below are retained for audit only. Diagnostic c0442b2 was published over Production 4e91be1 with gate false, no pilot configuration in that deployment and expired initial UNTIL. The user confirmed Ready/Production/main. Pilot identity was subsequently verified from the authenticated existing NAMI endpoint without exposing it. Configuration later added the pilot and UNTIL=2026-12-02T07:25:00.000Z, but ENABLED was never changed to true and no activation deployment or diagnostic SQL was executed. Vercel verification and an approval-system usage-limit interruption prevented completion. At resumption (17:43 UTC), the window was already expired; it was not extended automatically.
+
+All three NAMI_RUNTIME_ATTESTATION_* variables have now been removed from the Production project and absence checked in Vercel. This cleanup commit removes the diagnostic route and dedicated tests. Only this historical document remains different from baseline 4e91be1; no application, dependency, Prisma, Push, authentication or Gmail changes remain. No database migration/data changes/notifications. Runtime role, BYPASSRLS and grant compatibility remain NOT ATTESTED. Do not treat the dashboard postgres role as evidence of runtime identity.
+
+Final deployment and HTTP verification results are reported with the cleanup commit in the release report. The initial diagnostic deployment is permanently gated off by its immutable false flag and expired initial deadline; removing project variables alone does not change old deployment configuration. Any future diagnostic attempt needs a newly authorized short window and an executable authenticated request path, without exporting cookies or tokens.
+
 ## Absolute deadline hardening — supersedes expiry instructions below
 
 This package has a hard-coded maximum `2026-12-02T23:00:00.000Z` (midnight between 2 and 3 December 2026, Europe/Rome). Chosen to allow the current review day without leaving a reusable diagnostic package. Effective expiry is the minimum of configured UNTIL and this constant; the configured 15-minute window is still required. Missing/malformed configuration fails closed. Environment changes and redeploying this same source cannot extend the maximum; a later date requires a reviewed code change and new authorization. Deploy after the maximum remains disabled and cannot attest anything.
