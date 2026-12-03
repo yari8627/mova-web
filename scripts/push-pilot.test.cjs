@@ -50,7 +50,7 @@ test('route rejects cross-origin, custom payload and invalid subscription before
  const h=routeHarness(),{ticket}=await(await h.route.GET()).json();assert.equal((await h.route.POST(request(ticket,{}, {origin:'https://evil.test'}))).status,403);assert.equal((await h.route.POST(request(ticket,{message:'custom'}))).status,400);assert.equal((await h.route.POST(request(ticket,{subscription:{endpoint:'http://localhost'}}))).status,400);h.user(null);assert.equal((await h.route.POST(request(ticket))).status,403);assert.equal(h.jobs.length,0);
 });
 test('full synthetic API queues once, returns before sending, then logs status only',async()=>{
- const h=routeHarness(),{ticket}=await(await h.route.GET()).json();const results=await Promise.all([h.route.POST(request(ticket)),h.route.POST(request(ticket))]);assert.deepEqual(results.map(r=>r.status).sort(),[202,409]);assert.equal(h.sends.length,0);assert.equal(h.jobs.length,1);await h.jobs[0]();assert.equal(h.sends.length,1);assert.deepEqual(h.logs,['NAMI push pilot: accepted']);assert.equal((await h.route.GET()).status,429);
+ const h=routeHarness(),{ticket}=await(await h.route.GET()).json();const results=await Promise.all([h.route.POST(request(ticket)),h.route.POST(request(ticket))]);assert.deepEqual(results.map(r=>r.status).sort(),[202,409]);assert.equal(h.sends.length,0);assert.equal(h.jobs.length,1);await h.jobs[0]();assert.equal(h.sends.length,1);assert.deepEqual(h.logs,['NAMI push pilot delivery','NAMI push pilot: accepted']);assert.equal((await h.route.GET()).status,429);
 });
 test('service worker shows fixed notification and opens only NAMI, ignoring payload links',async()=>{
  const handlers={},shown=[],opened=[];let closed=false;
@@ -89,3 +89,10 @@ test('UI does not retry failed POST',async()=>{const h=browserHarness({fetchErro
    }
    for(const options of [{ios:false},{ios:true,standalone:true}]){const h=browserHarness(options);await h.mount();assert(h.find('Attiva notifiche'));assert.equal(h.events.length,0);}
  });
+
+test('safe delivery metadata distinguishes Apple HTTP rejection, acceptance, timeout, network and unknown without leaking values',async()=>{
+ const logs=[],core=loader({'web-push':{}},{console:{info:(label,data)=>logs.push({label,...data})}})('lib/push-pilot.ts');
+ const config={pilot:'synthetic',publicKey:'synthetic',privateKey:'sensitive-private',subject:'https://nami.test'};
+ const cases=[{status:201,outcome:'accepted',category:'http',httpStatus:201},{error:{statusCode:400,body:'sensitive-body',endpoint:'sensitive-endpoint'},outcome:'rejected',category:'http',httpStatus:400},{error:{statusCode:503},outcome:'rejected',category:'http',httpStatus:503},{error:{message:'Socket timeout'},outcome:'timeout',category:'timeout',httpStatus:null},{error:{code:'ETIMEDOUT'},outcome:'timeout',category:'timeout',httpStatus:null},{error:{code:'ECONNRESET'},outcome:'unknown',category:'network',httpStatus:null},{error:{message:'sensitive-message',code:'sensitive-code'},outcome:'unknown',category:'unclassified',httpStatus:null}];
+ for(const c of cases){const result=await core.sendPilot(fixture(),config,async()=>{if(c.error)throw c.error;return{statusCode:c.status};});const log=logs.at(-1);assert.equal(log.outcome,c.outcome);assert.equal(log.category,c.category);assert.equal(log.httpStatus,c.httpStatus);assert(log.durationMs>=0);assert(!JSON.stringify(log).includes('sensitive'));if(c.error && ![401,403,404,410,429].includes(c.error.statusCode))assert.equal(result,'uncertain');}
+});

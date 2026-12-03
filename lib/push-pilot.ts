@@ -33,13 +33,23 @@ export function validatePilotCurve(subscription: PushSubscriptionData) {
   catch { throw new PushError(400,"Chiave del dispositivo non valida."); }
 }
 export async function sendPilot(subscription: PushSubscriptionData, config: NonNullable<ReturnType<typeof pilotConfig>>, send=webpush.sendNotification) {
+  const started = Date.now();
+  const report = (outcome: "accepted" | "rejected" | "timeout" | "unknown", category: string, httpStatus: number | null) => {
+    console.info("NAMI push pilot delivery", { outcome, category, httpStatus, durationMs: Math.max(0, Date.now() - started) });
+  };
   try {
     const response=await send(subscription,JSON.stringify({title:"NAMI Travel",body:"Ciao da NAMI! 🎈",url:"/",tag:"nami-iphone-pilot"}),{
       vapidDetails:{publicKey:config.publicKey,privateKey:config.privateKey,subject:config.subject},TTL:300,urgency:"high",timeout:5000,topic:"nami-iphone-pilot",
     });
-    return response.statusCode>=200&&response.statusCode<300?"accepted":"failed";
+    const status = response.statusCode;
+    report(status >= 200 && status < 300 ? "accepted" : "rejected", "http", status);
+    return status>=200&&status<300?"accepted":"failed";
   } catch(error) {
-    const code=(error as {statusCode?:number}).statusCode;
+    const detail = error && typeof error === "object" ? error as { statusCode?: unknown; code?: unknown; message?: unknown } : {};
+    const code = typeof detail.statusCode === "number" && Number.isInteger(detail.statusCode) && detail.statusCode >= 100 && detail.statusCode <= 599 ? detail.statusCode : null;
+    const timeout = detail.code === "ETIMEDOUT" || detail.code === "ESOCKETTIMEDOUT" || detail.message === "Socket timeout";
+    const network = ["ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EPIPE", "ERR_TLS_CERT_ALTNAME_INVALID", "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"].includes(String(detail.code));
+    report(code !== null ? "rejected" : timeout ? "timeout" : "unknown", code !== null ? "http" : timeout ? "timeout" : network ? "network" : "unclassified", code);
     return code===404||code===410?"subscription_expired":code===401||code===403?"vapid_error":code===429?"rate_limited":"uncertain";
   }
 }
