@@ -33,6 +33,7 @@ model Trip {
 }
 
 model User {
+  pushDevices PushDevice[]
   id           String        @id
   name         String
   email        String        @unique
@@ -93,6 +94,47 @@ model AuthSession {
   expiresAt DateTime
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushDevices PushDevice[]
+
+  @@unique([id, userId])
+}
+
+// Session FK revokes devices on logout, including other-session revocation.
+model PushDevice {
+  id String @id
+  userId String
+  sessionId String
+  deviceHash String
+  endpointHash String @unique
+  fingerprint String
+  ciphertext String
+  keyVersion Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  lastTestAt DateTime?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session AuthSession @relation(fields: [sessionId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@unique([userId, deviceHash])
+  @@index([sessionId, userId])
+}
+
+model PushDelivery {
+  id String @id
+  deviceId String
+  dedupeKey String
+  state String @default("claimed")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([deviceId, dedupeKey])
+  @@index([createdAt])
+}
+
+model PushJobState {
+  id String @id
+  leaseUntil DateTime
+  cursorUserId String @default("")
 }
 
 model Activity {

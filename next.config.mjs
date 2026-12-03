@@ -2,7 +2,7 @@
 const nextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ["geo-tz"],
-  outputFileTracingIncludes: {"/api/places": ["./node_modules/geo-tz/data/timezones.geojson.*"]},
+  outputFileTracingIncludes: {"/api/cron/push": ["./node_modules/geo-tz/data/timezones.geojson.*"], "/api/places": ["./node_modules/geo-tz/data/timezones.geojson.*"]},
 };
 
 export default nextConfig;

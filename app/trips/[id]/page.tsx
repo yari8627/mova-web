@@ -101,6 +101,13 @@ export default function TripPage() {
   const [showEditor, setShowEditor] = useState(false);
   const [editorStep, setEditorStep] = useState<1 | 2>(1);
   const [activeDay, setActiveDay] = useState(1);
+  useEffect(() => {
+    let target = window.location.hash.slice(1);
+    try { target = decodeURIComponent(target); } catch { return; }
+    if (!target.startsWith("activity-")) return;
+    const timer = window.setTimeout(() => document.getElementById(target)?.scrollIntoView({ block: "center", inline: "start" }), 300);
+    return () => window.clearTimeout(timer);
+  }, [activities]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState(emptyActivity);
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -413,7 +420,7 @@ export default function TripPage() {
         <nav className="itinerary-day-nav" aria-label="Giorni del viaggio">{days.map(({ day, date }) => { const weather = weatherDays.find((item) => item.date === date.toISOString().slice(0, 10)); return <button key={day} className={activeDay === day ? "active" : undefined} aria-pressed={activeDay === day} aria-controls={`itinerary-day-${day}`} onClick={() => scrollToDay(day)}><small>{new Intl.DateTimeFormat("it-IT", { weekday: "short" }).format(date)}</small><strong>{date.getDate()}</strong>{weather && <WeatherIcon code={weather.code} />}</button>; })}</nav>
         <div className="itinerary-days" ref={itineraryDaysRef}>{days.map(({ day, date }) => { const dayActivities = activitiesByDay.get(day) || []; return <section className="itinerary-day" id={`itinerary-day-${day}`} key={day}>
           <header className="itinerary-day-heading"><div><strong>Giorno {day}</strong><span>{formatDay(date)}</span>{dayActivities[0]?.place && <small><MapPin size={13} /> {dayActivities[0].place}</small>}</div>{canEditItinerary && <button onClick={() => openNew(day)}><Plus size={16} /> Aggiungi</button>}</header>
-          {dayActivities.length === 0 ? <div className={`empty-itinerary-day drop-zone ${dropTarget === `day-${day}` ? "drag-over" : ""}`} onDragOver={(event) => { event.preventDefault(); setDropTarget(`day-${day}`); }} onDrop={() => dropActivity(day)}><CalendarDays size={19} /><span>{draggedId ? "Rilascia qui l’attività" : "Nessuna attività programmata"}</span></div> : <div className="timeline">{dayActivities.map((item, index) => { return <div key={item.id} className={styles.timelineEntry}>
+          {dayActivities.length === 0 ? <div className={`empty-itinerary-day drop-zone ${dropTarget === `day-${day}` ? "drag-over" : ""}`} onDragOver={(event) => { event.preventDefault(); setDropTarget(`day-${day}`); }} onDrop={() => dropActivity(day)}><CalendarDays size={19} /><span>{draggedId ? "Rilascia qui l’attività" : "Nessuna attività programmata"}</span></div> : <div className="timeline">{dayActivities.map((item, index) => { return <div id={`activity-${item.id}`} key={item.id} className={styles.timelineEntry}>
           <div className={`activity-drop-line ${dropTarget === `before-${item.id}` ? "drag-over" : ""}`} onDragOver={(event) => { event.preventDefault(); setDropTarget(`before-${item.id}`); }} onDrop={() => dropActivity(day, item.id)}><span>Rilascia qui</span></div>
           <article className={`timeline-item ${draggedId === item.id ? "dragging" : ""}`} draggable={canEditItinerary && !activitySaving} onDragStart={(event) => { setDraggedId(item.id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", item.id); }} onDragOver={(event) => dragOverActivity(event, dayActivities, index)} onDrop={(event) => dragOverActivity(event, dayActivities, index, true)} onDragEnd={() => { setDraggedId(null); setDropTarget(null); }}>
             <div className={styles.activityTime}>{item.time && <time>{item.bookingId ? timelineClock(item.time).slice(0,5) : item.time}</time>}<button className={`activity-check ${item.done ? "done" : ""}`} disabled={!canEditItinerary || activitySaving || completionSaving.has(item.id)} onClick={() => toggleActivity(item.id)} aria-label={item.done ? "Segna da completare" : "Segna come completata"}>{item.done && <Check size={15} />}</button></div>
