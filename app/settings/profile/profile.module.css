@@ -26,3 +26,11 @@
 .error { color: #a34742; background: #fbeeed; }
 .pending { color: var(--navy); background: #eee7d9; }
 @media (max-width: 620px) { .page, .loading { padding-inline: max(13px, env(safe-area-inset-left)) max(13px, env(safe-area-inset-right)); } .form { padding: 15px; } }
+
+.notificationLink { display:flex; align-items:center; gap:12px; min-height:64px; margin-top:18px; padding:14px 16px; border:1px solid #e8e0d4; border-radius:16px; background:#fffcf7; color:var(--navy); text-decoration:none; }
+.notificationLink span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.notificationLink strong, .notificationLink small { display:block; }
+.notificationLink strong { font-size:15px; font-weight:500; }
+.notificationLink small { margin-top:4px; color:var(--text-secondary); font-size:12px; line-height:1.5; }
+.notificationLink > svg { flex-shrink:0; }
+.notificationLink:focus-visible { outline:2px solid #536a7a; outline-offset:3px; }

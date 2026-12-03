@@ -58,7 +58,7 @@ test('service worker shows fixed notification and opens only NAMI, ignoring payl
  vm.runInNewContext(fs.readFileSync(path.join(root,'public/sw.js'),'utf8'),{self,URL});let pending;handlers.push({data:{json:()=>({url:'https://evil.test'})},waitUntil:p=>pending=p});await pending;assert.equal(shown[0][1].body,'Ciao da NAMI! 🎈');handlers.notificationclick({notification:{close:()=>closed=true},waitUntil:p=>pending=p});await pending;assert(closed);assert.deepEqual(opened,['https://mova-web-flax.vercel.app/']);assert(handlers.fetch&&handlers.install&&handlers.activate);let handshake;handlers.message({data:'NAMI_PUSH_PILOT_READY',ports:[{postMessage:v=>handshake=v}]});assert.equal(handshake,'NAMI_PUSH_PILOT_READY');
 });
 const nodes=n=>!n||typeof n!=='object'?[]:[n,...[n.props?.children].flat(Infinity).flatMap(nodes)];
-function browserHarness({permission='default',standalone=true,denied=false,fetchError=false,existingKey=null}={}){
+function browserHarness({permission='default',standalone=true,denied=false,fetchError=false,existingKey=null,status=200,configError=false,unsupported=false,ios=true}={}){
  let cursor=0;const state=[],effects=[],events=[],calls=[];let sub=null;
  const react={...require('react'),useState:v=>{const i=cursor++;if(!(i in state))state[i]=v;return[state[i],v=>state[i]=v];},useRef:v=>{const i=cursor++;if(!(i in state))state[i]={current:v};return state[i];},useEffect:fn=>effects.push(fn)};
  const key=env().NAMI_PUSH_VAPID_PUBLIC_KEY;
@@ -66,7 +66,7 @@ function browserHarness({permission='default',standalone=true,denied=false,fetch
  if(existingKey)sub=subscription;
  const registration={update:async()=>events.push('update'),active:{postMessage:(v,ports)=>ports[0].reply(v)},pushManager:{getSubscription:async()=>sub,subscribe:async()=>{events.push('subscribe');sub=subscription;return sub;}}};
  const Notification={permission,requestPermission:()=>{events.push('permission');Notification.permission=denied?'denied':'granted';return Promise.resolve(Notification.permission);}};
- const load=loader({'react':react},{window:{isSecureContext:true,PushManager:{},Notification},Notification,navigator:{userAgent:'iPhone',platform:'iPhone',maxTouchPoints:1,serviceWorker:{register:async()=>{events.push('register');return registration;},ready:Promise.resolve(registration),getRegistration:async()=>registration}},matchMedia:()=>({matches:standalone}),atob:s=>Buffer.from(s,'base64').toString('binary'),MessageChannel:class{constructor(){this.port1={close(){}};this.port2={reply:v=>this.port1.onmessage({data:v})};}},fetch:async(url,options)=>{calls.push(options);if(options?.method==='POST'){if(fetchError)throw Error('offline');return{status:202,json:async()=>({queued:true})};}return{ok:true,json:async()=>({publicKey:key,ticket:'synthetic'})};}});
+ const load=loader({'react':react},{window:{isSecureContext:true,...(unsupported?{}:{PushManager:{}}),Notification},Notification,navigator:{userAgent:ios?'iPhone':'Desktop',platform:ios?'iPhone':'Linux',maxTouchPoints:1,serviceWorker:{register:async()=>{events.push('register');return registration;},ready:Promise.resolve(registration),getRegistration:async()=>registration}},matchMedia:()=>({matches:standalone}),atob:s=>Buffer.from(s,'base64').toString('binary'),MessageChannel:class{constructor(){this.port1={close(){}};this.port2={reply:v=>this.port1.onmessage({data:v})};}},fetch:async(url,options)=>{calls.push(options);if(options?.method==='POST'){if(fetchError)throw Error('offline');return{status:202,json:async()=>({queued:true})};}if(configError)throw Error('offline');return{ok:status===200,status,json:async()=>({publicKey:key,ticket:'synthetic'})};}});
  const component=load('app/components/push-pilot.tsx');const render=()=>{cursor=0;return component.default();};const find=text=>nodes(render()).find(n=>n.type==='button'&&n.props.children===text);
  return{render,find,events,calls,effects,async mount(){render();effects[0]();await new Promise(r=>setImmediate(r));},status:()=>nodes(render()).find(n=>n.props?.role==='status')?.props.children};
 }
@@ -77,3 +77,15 @@ test('UI handles Home installation, denied permission and mismatched existing ke
  for(const [config,pattern] of [[{standalone:false},/Home/],[{denied:true},/non concesso/],[{existingKey:env().NAMI_PUSH_VAPID_PUBLIC_KEY},/chiave diversa/]]){const h=browserHarness(config);await h.mount();await h.find('Attiva notifiche').props.onClick();assert.match(h.status(),pattern);assert.equal(h.calls.filter(c=>c?.method==='POST').length,0);}
 });
 test('UI does not retry failed POST',async()=>{const h=browserHarness({fetchError:true});await h.mount();await h.find('Attiva notifiche').props.onClick();await h.find('Invia notifica di prova').props.onClick();assert.equal(h.calls.filter(c=>c?.method==='POST').length,1);assert(h.status());});
+
+ test('panel remains visible during loading and on denied access, disabled pilot, cooldown or network error',async()=>{
+   for(const [options,pattern] of [[{status:403},/account pilota/],[{status:404},/non disponibile/],[{status:429},/Attendi un minuto/],[{configError:true},/Connessione/]]){
+     const h=browserHarness(options);assert.match(h.status(),/Verifica disponibilità/);await h.mount();assert.match(h.status(),pattern);assert(!h.find('Attiva notifiche'));assert.equal(h.events.length,0);
+   }
+ });
+ test('unsupported desktop and non-installed iPhone explain requirements before any click; installed iPhone remains ready to activate',async()=>{
+   for(const [options,pattern] of [[{unsupported:true,ios:false},/non sono disponibili/],[{standalone:false},/Home/],[{permission:'denied'},/Permesso negato/]]){
+     const h=browserHarness(options);await h.mount();assert(h.find('Attiva notifiche'));assert.match(h.status(),pattern);assert.equal(h.events.length,0);
+   }
+   for(const options of [{ios:false},{ios:true,standalone:true}]){const h=browserHarness(options);await h.mount();assert(h.find('Attiva notifiche'));assert.equal(h.events.length,0);}
+ });

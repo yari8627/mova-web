@@ -7,9 +7,21 @@ export default function PushPilot() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const [availability, setAvailability] = useState("Verifica disponibilità della prova Push…");
   const lock = useRef(false);
   const until = useRef(0);
-  useEffect(() => { let alive = true; fetch("/api/push-pilot", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(v => { if (alive && v?.publicKey) setKey(v.publicKey); }).catch(() => undefined); return () => { alive = false; }; }, []);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/push-pilot", { cache: "no-store" }).then(async r => {
+      if (!r.ok) { if (alive) setAvailability(r.status === 403 ? "La prova Push è riservata all’account pilota. Verifica di aver effettuato l’accesso con l’account autorizzato." : r.status === 429 ? "Attendi un minuto, poi riapri Notifiche per riprovare." : "Prova Push temporaneamente non disponibile. Riapri Notifiche tra poco."); return; }
+      const v = await r.json();
+      if (!alive) return;
+      if (!v?.publicKey) { setAvailability("Prova Push temporaneamente non disponibile."); return; }
+      setKey(v.publicKey); setAvailability("");
+      try { capability(); } catch (e) { setMessage(e instanceof Error ? e.message : "Notifiche non disponibili su questo dispositivo."); }
+    }).catch(() => { if (alive) setAvailability("Connessione non disponibile. Riapri Notifiche quando sei online."); });
+    return () => { alive = false; };
+  }, []);
   function capability() {
     const state = browserPushState({ secure: window.isSecureContext, serviceWorker: "serviceWorker" in navigator, push: "PushManager" in window, notifications: "Notification" in window, ios: /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1), standalone: matchMedia("(display-mode: standalone)").matches || !!(navigator as Navigator & { standalone?: boolean }).standalone, permission: "Notification" in window ? Notification.permission : "default" });
     if (state === "install") throw new Error("Apri NAMI dalla Home dell’iPhone (iOS 16.4 o successivo). Usa Condividi → Aggiungi alla schermata Home.");
@@ -71,6 +83,6 @@ export default function PushPilot() {
     catch { setMessage("Impossibile disattivare la prova. Riprova."); }
     finally { lock.current = false; setBusy(false); }
   }
-  if (!key) return null;
+  if (!key) return <section aria-label="Prova Push pilota" style={{ padding: "16px 0", minWidth: 0 }}><h2>Notifiche Push</h2><p role="status" aria-live="polite" style={{ overflowWrap: "anywhere" }}>{availability}</p></section>;
   return <section aria-label="Prova Push pilota" style={{ padding: "16px 0", minWidth: 0 }}><h2>Prova notifiche su questo dispositivo</h2><p>Prova temporanea: non attiva promemoria automatici.</p><div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}><button type="button" className="primary-button" disabled={busy} onClick={ready ? send : activate}>{ready ? "Invia notifica di prova" : "Attiva notifiche"}</button><button type="button" disabled={busy} onClick={disable}>Disattiva prova su questo dispositivo</button></div><p role="status" aria-live="polite" style={{ overflowWrap: "anywhere" }}>{message}</p></section>;
 }

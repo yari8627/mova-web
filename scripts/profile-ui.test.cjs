@@ -104,3 +104,5 @@ test('logout posts once, disables the action and preserves auth redirect and ref
   assert.equal(find(h, n => n.props?.className === 'logout').props.disabled, true);
   assert(h.calls.some(c => c.replace === '/auth')); assert(h.calls.some(c => c.refresh));
 });
+
+test('current Profile provides a direct keyboard-accessible Notifications link without submitting profile data',async()=>{const h=await ready();const link=find(h,n=>n.type==='a'&&n.props.href==='/settings/notifications');assert(link);assert(h.html().includes('Notifiche'));assert(h.html().includes('Permessi e prova Push'));assert.equal(h.calls.filter(c=>c.options?.method).length,0);});

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { Camera, LogOut } from "lucide-react";
+import { Bell, ChevronRight, Camera, LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import countries from "i18n-iso-countries";
 import italian from "i18n-iso-countries/langs/it.json";
@@ -25,6 +25,7 @@ export default function ProfileSettingsPage() {
     <div className={styles.content}>
       <header className={styles.header}><button className={brandStyles.wordmarkButton} onClick={() => router.push("/")} aria-label="NAMI Travel, torna alla Home"><span>NAMI</span><small>TRAVEL</small></button></header>
       <section className={styles.heading}><p className={styles.eyebrow}>IL TUO PROFILO</p><h1>I tuoi dati</h1><p>La tua identità, per ogni viaggio.</p></section>
+      <a className={styles.notificationLink} href="/settings/notifications"><Bell size={20} aria-hidden="true" /><span><strong>Notifiche</strong><small>Permessi e prova Push sul tuo dispositivo</small></span><ChevronRight size={20} aria-hidden="true" /></a>
       <div className={styles.avatarEditor}>
         {profile.avatarUrl ? <img src={profile.avatarUrl} alt="Foto profilo" width={104} height={104} /> : <div className={styles.initials}>{initials}</div>}
         <label className={styles.photoAction}><Camera size={17} aria-hidden="true" /> Cambia foto<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => upload(event.target.files?.[0])} /></label>
