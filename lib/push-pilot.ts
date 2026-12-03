@@ -32,10 +32,18 @@ export function validatePilotCurve(subscription: PushSubscriptionData) {
   try { const curve=createECDH("prime256v1");curve.generateKeys();curve.computeSecret(Buffer.from(subscription.keys.p256dh,"base64url")); }
   catch { throw new PushError(400,"Chiave del dispositivo non valida."); }
 }
+// Apple documents these Web Push reasons. Never emit arbitrary response text.
+export function safeApplePushReason(body: unknown): string | null {
+  if (typeof body !== "string" || body.length > 4096) return null;
+  try {
+    const reason = JSON.parse(body)?.reason;
+    return typeof reason === "string" && ["BadTtl", "BadUrgency", "BadWebPushRequest", "BadWebPushTopic", "VapidPkHashMismatch", "IdleTimeout", "BadAuthorizationHeader", "BadJwtToken", "BadVapidPublicKey", "BadPath", "MethodNotAllowed", "PayloadTooLarge", "TooManyRequests", "InternalServerError", "ServiceUnavailable", "Shutdown"].includes(reason) ? reason : null;
+  } catch { return null; }
+}
 export async function sendPilot(subscription: PushSubscriptionData, config: NonNullable<ReturnType<typeof pilotConfig>>, send=webpush.sendNotification) {
   const started = Date.now();
-  const report = (outcome: "accepted" | "rejected" | "timeout" | "unknown", category: string, httpStatus: number | null) => {
-    console.info("NAMI push pilot delivery", { outcome, category, httpStatus, durationMs: Math.max(0, Date.now() - started) });
+  const report = (outcome: "accepted" | "rejected" | "timeout" | "unknown", category: string, httpStatus: number | null, appleReason: string | null = null) => {
+    console.info("NAMI push pilot delivery", { outcome, category, httpStatus, appleReason, durationMs: Math.max(0, Date.now() - started) });
   };
   try {
     const response=await send(subscription,JSON.stringify({title:"NAMI Travel",body:"Ciao da NAMI! 🎈",url:"/",tag:"nami-iphone-pilot"}),{
@@ -45,11 +53,11 @@ export async function sendPilot(subscription: PushSubscriptionData, config: NonN
     report(status >= 200 && status < 300 ? "accepted" : "rejected", "http", status);
     return status>=200&&status<300?"accepted":"failed";
   } catch(error) {
-    const detail = error && typeof error === "object" ? error as { statusCode?: unknown; code?: unknown; message?: unknown } : {};
+    const detail = error && typeof error === "object" ? error as { statusCode?: unknown; code?: unknown; message?: unknown; body?: unknown } : {};
     const code = typeof detail.statusCode === "number" && Number.isInteger(detail.statusCode) && detail.statusCode >= 100 && detail.statusCode <= 599 ? detail.statusCode : null;
     const timeout = detail.code === "ETIMEDOUT" || detail.code === "ESOCKETTIMEDOUT" || detail.message === "Socket timeout";
     const network = ["ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EPIPE", "ERR_TLS_CERT_ALTNAME_INVALID", "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"].includes(String(detail.code));
-    report(code !== null ? "rejected" : timeout ? "timeout" : "unknown", code !== null ? "http" : timeout ? "timeout" : network ? "network" : "unclassified", code);
+    report(code !== null ? "rejected" : timeout ? "timeout" : "unknown", code !== null ? "http" : timeout ? "timeout" : network ? "network" : "unclassified", code, code !== null && new URL(subscription.endpoint).hostname === "web.push.apple.com" ? safeApplePushReason(detail.body) : null);
     return code===404||code===410?"subscription_expired":code===401||code===403?"vapid_error":code===429?"rate_limited":"uncertain";
   }
 }

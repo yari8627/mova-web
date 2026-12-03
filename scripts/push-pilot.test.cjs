@@ -96,3 +96,12 @@ test('safe delivery metadata distinguishes Apple HTTP rejection, acceptance, tim
  const cases=[{status:201,outcome:'accepted',category:'http',httpStatus:201},{error:{statusCode:400,body:'sensitive-body',endpoint:'sensitive-endpoint'},outcome:'rejected',category:'http',httpStatus:400},{error:{statusCode:503},outcome:'rejected',category:'http',httpStatus:503},{error:{message:'Socket timeout'},outcome:'timeout',category:'timeout',httpStatus:null},{error:{code:'ETIMEDOUT'},outcome:'timeout',category:'timeout',httpStatus:null},{error:{code:'ECONNRESET'},outcome:'unknown',category:'network',httpStatus:null},{error:{message:'sensitive-message',code:'sensitive-code'},outcome:'unknown',category:'unclassified',httpStatus:null}];
  for(const c of cases){const result=await core.sendPilot(fixture(),config,async()=>{if(c.error)throw c.error;return{statusCode:c.status};});const log=logs.at(-1);assert.equal(log.outcome,c.outcome);assert.equal(log.category,c.category);assert.equal(log.httpStatus,c.httpStatus);assert(log.durationMs>=0);assert(!JSON.stringify(log).includes('sensitive'));if(c.error && ![401,403,404,410,429].includes(c.error.statusCode))assert.equal(result,'uncertain');}
 });
+
+test('Apple reason is parsed only from bounded JSON with exact allowlist; raw data never logged',async()=>{
+ const logs=[],core=loader({'web-push':{}},{console:{info:(label,data)=>logs.push(data)}})('lib/push-pilot.ts');
+ for(const reason of ['BadTtl','BadUrgency','BadWebPushRequest','BadWebPushTopic','VapidPkHashMismatch'])assert.equal(core.safeApplePushReason(JSON.stringify({reason,private:'sensitive'})),reason);
+ for(const body of ['invalid','null','{}',JSON.stringify({reason:'sensitive-endpoint'}),JSON.stringify({reason:{value:'BadTtl'}}),' '.repeat(4097),{reason:'BadTtl'}])assert.equal(core.safeApplePushReason(body),null);
+ const config={pilot:'synthetic',publicKey:'synthetic',privateKey:'sensitive',subject:'https://nami.test'};
+ await core.sendPilot(fixture(),config,async()=>{throw{statusCode:400,body:JSON.stringify({reason:'BadWebPushRequest',token:'sensitive'})};});assert.equal(logs.at(-1).appleReason,'BadWebPushRequest');assert(!JSON.stringify(logs).includes('sensitive'));
+ await core.sendPilot({...fixture(),endpoint:'https://fcm.googleapis.com/synthetic'},config,async()=>{throw{statusCode:400,body:'{"reason":"BadTtl"}'};});assert.equal(logs.at(-1).appleReason,null);
+});
