@@ -105,3 +105,16 @@ test('Apple reason is parsed only from bounded JSON with exact allowlist; raw da
  await core.sendPilot(fixture(),config,async()=>{throw{statusCode:400,body:JSON.stringify({reason:'BadWebPushRequest',token:'sensitive'})};});assert.equal(logs.at(-1).appleReason,'BadWebPushRequest');assert(!JSON.stringify(logs).includes('sensitive'));
  await core.sendPilot({...fixture(),endpoint:'https://fcm.googleapis.com/synthetic'},config,async()=>{throw{statusCode:400,body:'{"reason":"BadTtl"}'};});assert.equal(logs.at(-1).appleReason,null);
 });
+
+test('pilot actual web-push request omits Topic and preserves VAPID subject and encrypted greeting',async()=>{
+ const webpush=await import('web-push'),e=env(),core=loader({'web-push':{}},{process:{env:e},console:{info(){}}})('lib/push-pilot.ts'),config=core.pilotConfig();let built=0;
+ const result=await core.sendPilot(fixture(),config,async(sub,payload,options)=>{
+   assert.equal(Object.hasOwn(options,'topic'),false);
+   assert.equal(options.vapidDetails.subject,e.NAMI_PUSH_VAPID_SUBJECT);
+   assert.equal(JSON.parse(payload).body,'Ciao da NAMI! 🎈');
+   const request=webpush.generateRequestDetails(sub,payload,options);
+   assert.equal(Object.keys(request.headers).some(key=>key.toLowerCase()==='topic'),false);
+   assert.equal(request.headers.TTL,300);assert.equal(request.headers.Urgency,'high');
+   assert(request.headers.Authorization);assert(request.body.length>0);built++;return{statusCode:201};
+ });assert.equal(result,'accepted');assert.equal(built,1);
+});

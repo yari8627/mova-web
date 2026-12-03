@@ -47,7 +47,7 @@ export async function sendPilot(subscription: PushSubscriptionData, config: NonN
   };
   try {
     const response=await send(subscription,JSON.stringify({title:"NAMI Travel",body:"Ciao da NAMI! 🎈",url:"/",tag:"nami-iphone-pilot"}),{
-      vapidDetails:{publicKey:config.publicKey,privateKey:config.privateKey,subject:config.subject},TTL:300,urgency:"high",timeout:5000,topic:"nami-iphone-pilot",
+      vapidDetails:{publicKey:config.publicKey,privateKey:config.privateKey,subject:config.subject},TTL:300,urgency:"high",timeout:5000,
     });
     const status = response.statusCode;
     report(status >= 200 && status < 300 ? "accepted" : "rejected", "http", status);
