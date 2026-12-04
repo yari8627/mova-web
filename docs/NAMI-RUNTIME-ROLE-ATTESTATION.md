@@ -43,3 +43,9 @@ Il pulsante non è globalmente monouso: il solo pilota può ripetere la verifica
 ## Validazione
 
 Test mirati su gate, sessione pilota, origine, input SQL rifiutato, READ ONLY/rollback, deadline assoluta anche su istanza calda, timeout, riepilogo privilegi, pagina protetta e pulsante esplicito. 19/19 test PASS; typecheck separato e build Next PASS. Nessuna suite Push/PostgreSQL ripetuta.
+
+## Attestazione e chiusura — 4 dicembre 2026
+
+L’utente ha eseguito personalmente la verifica nel runtime Production del commit 0d7176c, prima della scadenza delle 08:09:30 Europe/Rome: current_user=postgres, session_user=postgres, BYPASSRLS=true, COMPATIBLE_PRE_MIGRATION. Questo attesta l’ownership/privilegi della baseline prevista, non i grant delle nuove tabelle ancora assenti. Nessuna query diagnostica eseguita autonomamente dall’agente.
+
+Rimozione autorizzata di pagina, panel, API, helper e test diagnostici. Le istruzioni precedenti sono storico e non autorizzano riattivazioni. I deployment recenti conservano UNTIL non oltre 2026-12-04T07:09:30Z; tutti i precedenti deployment di questa serie sono disabilitati o scaduti. Occorre verificare i 404 e rimuovere le tre variabili prima di chiudere il rilascio. Nessuna migrazione o release promemoria.
