@@ -36,3 +36,8 @@ test('panel sends nothing until explicit click; handles success and failure safe
 
 
 test('activation is limited to 15 minutes exactly and cannot exceed it by one millisecond',async()=>{const start=Date.parse('2026-12-04T12:00:00.000Z');for(const [duration,status]of[[900000,200],[900001,404]]){const h=harness(start);h.env.NAMI_RUNTIME_ATTESTATION_UNTIL=new Date(start+duration).toISOString();assert.equal((await h.route.POST(request())).status,status);if(status===404)assert.equal(h.calls.length,0);}});
+
+test('Next adapter empty POST stream succeeds while a single byte or whitespace is rejected before DB',async()=>{
+ const {Readable}=require('node:stream');const {NextRequestAdapter}=require('next/dist/server/web/spec-extension/adapters/next-request');
+ for(const body of ['', 'x', ' ', '\n', '{}']){const h=harness();const r=NextRequestAdapter.fromNodeNextRequest({method:'POST',url:origin+'/api/internal/runtime-role',headers:{origin,'sec-fetch-site':'same-origin'},body:Readable.from(body?[Buffer.from(body)]:[])},new AbortController().signal);assert.notEqual(r.body,null);const response=await h.route.POST(r);assert.equal(response.status,body?403:200);if(body)assert.equal(h.calls.length,0);else assert(h.rolledBack);}
+});

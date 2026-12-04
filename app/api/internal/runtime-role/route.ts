@@ -18,7 +18,21 @@ export async function POST(request: Request) {
   if (expired()) return reply({ error: "Unavailable" }, 404);
   const url = new URL(request.url);
   if (url.origin !== origin || request.headers.get("origin") !== origin ||
-      request.headers.get("sec-fetch-site") !== "same-origin" || url.search || request.body !== null) return reply({ error: "Forbidden" }, 403);
+      request.headers.get("sec-fetch-site") !== "same-origin" || url.search) return reply({ error: "Forbidden" }, 403);
+  // Next.js can expose an empty POST as a non-null stream. Reject actual bytes,
+  // not the presence of the stream; never collect or interpret request content.
+  if (request.body) {
+    const reader = request.body.getReader();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const empty = await Promise.race([
+        (async () => { for (;;) { const part = await reader.read(); if (part.done) return true; if (part.value.byteLength > 0) return false; } })(),
+        new Promise<false>(resolve => { timer = setTimeout(() => resolve(false), 1000); }),
+      ]);
+      if (!empty) return reply({ error: "Forbidden" }, 403);
+    } catch { return reply({ error: "Forbidden" }, 403); }
+    finally { clearTimeout(timer); void reader.cancel().catch(() => undefined); }
+  }
   let result: unknown;
   const rollback = new Error("rollback-attestation");
   try {
