@@ -51,3 +51,9 @@ Spegnimento: gate invio OFF tramite nuovo deploy e disattivazione del Cron se ne
 ## Validazione locale
 
 Test mirati su reminder viaggio/prenotazione/attività, calendario locale/DST, preferenze, claim concorrenti, isolamento utenti, scadenze, retry, lease/cursore/limiti Cron, crittografia e assenza Topic, click e regressione pilota. Nessuna email reale, invio o dato Production nei test. 69/69 test PASS; typecheck e build Next PASS. Nessuna dichiarazione DONE fino alla ricezione di un promemoria automatico reale.
+
+## Stato release Production — 4 dicembre 2026
+
+Questa sezione sostituisce le precedenti note di mancata attestazione/applicazione. Il ruolo runtime è stato attestato personalmente dall’utente: postgres/postgres, BYPASSRLS=true. Dopo autorizzazione, lo SQL additivo invariato è stato applicato via SQL Editor sul progetto MOVA bmytbywbrhamzaxghevw, branch main PRODUCTION, con operatore postgres (17.6). Preflight: owner User/AuthSession, CREATE schema, tipi FK e assenza oggetti parziali PASS. Transazione SQL completata con successo. Postflight 9/9 PASS: tre tabelle, owner postgres, RLS non forzata, runtime CRUD, revoche PUBLIC/PostgREST, nove indici validi, due FK cascade e FK composita sessione-utente. Nessun dato preesistente cancellato.
+
+AES e Cron generati una sola volta riservatamente e salvati come Secret solo Vercel Production, insieme a versione 1, origine canonica e NAMI_PUSH_ENABLED=false / NAMI_PUSH_SEND_ENABLED=false. Nessun Secret esistente sovrascritto; VAPID preservate. Nessun nuovo endpoint diagnostico. Il candidato integra selettivamente 8ac550c sulla baseline pulita a396eaa; codice Gmail/auth/pilota invariato. Validazione ripetuta sull’integrazione: 69/69 PASS, typecheck PASS, build PASS. L’invio automatico e l’attivazione dispositivo restano non autorizzati fino a nuovo consenso; nessuna notifica reale inviata in questa release.
