@@ -2,7 +2,7 @@
 import { TripHeader } from "../../../components/trip-header";
 import styles from "./settings.module.css";
 import boutique from "../itinerary.module.css";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Archive, ChevronDown, LogOut, Save, Trash2, UserRoundCog } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { fetchTripSnapshot, readTripSnapshot, removeTripSnapshot } from "../../../../lib/trip-client-cache";
@@ -17,6 +17,8 @@ const empty: Draft = { name: "", country: "", countryCode: "🌍", city: "", sta
 
 export default function SettingsPage() { const { id } = useParams<{ id: string }>(); const router = useRouter(); const { role, canManage, userId } = useTripPermissions(id); const [draft, setDraft] = useState(empty); const [people, setPeople] = useState<Person[]>([]); const [message, setMessage] = useState(""); const [transferEmail, setTransferEmail] = useState("");
   const [transferOpen, setTransferOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savePending = useRef(false);
   useEffect(() => {
     let cancelled = false;
     const apply = (trip: ReturnType<typeof readTripSnapshot>) => {
@@ -28,7 +30,29 @@ export default function SettingsPage() { const { id } = useParams<{ id: string }
     void fetchTripSnapshot(id).then(apply);
     return () => { cancelled = true; };
   }, [id]);
-  async function save(event: FormEvent) { event.preventDefault(); const response = await fetch(`/api/trips/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) }); if (response.ok) removeTripSnapshot(id); setMessage(response.ok ? "Modifiche salvate" : (await response.json()).error); }
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (savePending.current) return;
+    savePending.current = true;
+    setSaving(true);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/trips/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        setMessage(typeof result?.error === "string" && result.error.trim() ? result.error : "Non è stato possibile salvare le modifiche. Riprova.");
+        return;
+      }
+      removeTripSnapshot(id);
+      if (userId) invalidatePageCache(userId, "trips");
+      router.push(`/trips/${id}/overview`);
+    } catch {
+      setMessage("Non è stato possibile confermare il salvataggio. Verifica la connessione e riprova.");
+    } finally {
+      savePending.current = false;
+      setSaving(false);
+    }
+  }
   async function archive() { if (!confirm("Archiviare questo viaggio? Non comparirà più nella Home.")) return; const response = await fetch(`/api/trips/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived: true }) }); if (response.ok) removeTripSnapshot(id); if (response.ok) router.push("/"); }
   async function remove() { if (!confirm("Eliminare definitivamente il viaggio e tutti i suoi dati?")) return; setMessage(""); const response = await fetch(`/api/trips/${id}`, { method: "DELETE" }); if (response.ok) removeTripSnapshot(id); if (!response.ok) { const result = await response.json().catch(() => ({})); setMessage(result.error || "Non è stato possibile eliminare il viaggio."); return; } const savedTrips = JSON.parse(localStorage.getItem("mova-trips") || "[]") as Array<{ id: string }>; localStorage.setItem("mova-trips", JSON.stringify(savedTrips.filter((trip) => trip.id !== id))); ["itinerary", "bookings", "documents", "expenses", "participants", "budget"].forEach((resource) => localStorage.removeItem(`mova-${resource}-${id}`)); router.replace("/"); router.refresh(); }
   async function leave() { if (!confirm("Vuoi uscire da questo viaggio?")) return; const response = await fetch(`/api/trips/${id}/leave`, { method: "POST" }); if (response.ok) { removeTripSnapshot(id); if (userId) invalidatePageCache(userId, "trips"); router.push("/"); } else setMessage((await response.json()).error); }
@@ -41,12 +65,12 @@ export default function SettingsPage() { const { id } = useParams<{ id: string }
     <TripTabs tripId={id} />
     <div className="expenses-title"><p className="section-kicker">GESTIONE VIAGGIO</p><h1 className="trip-section-title">Impostazioni</h1><p>Personalizza e gestisci il tuo viaggio.</p></div>
     {message && <div className="settings-message" role="status">{message}</div>}
-    {canManage && <form className="settings-card trip-form" onSubmit={save}>
+    {canManage && <form className="settings-card trip-form" onSubmit={save} aria-busy={saving}>
       <h2>Informazioni principali</h2>
       <label>Nome del viaggio<input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} required /></label>
       <div className="form-grid"><label>Paese<input value={draft.country} onChange={(event) => setDraft({ ...draft, country: event.target.value })} required /></label><label>Città e tappe<input value={draft.city} onChange={(event) => setDraft({ ...draft, city: event.target.value })} required /></label></div>
       <div className={`form-grid ${styles.dateGrid}`}><label>Partenza<input type="date" value={draft.startDate} onChange={(event) => setDraft({ ...draft, startDate: event.target.value })} required /></label><label>Ritorno<input type="date" min={draft.startDate} value={draft.endDate} onChange={(event) => setDraft({ ...draft, endDate: event.target.value })} required /></label></div>
-      <button className="primary-button settings-save"><Save size={18} /> Salva modifiche</button>
+      <button type="submit" className="primary-button settings-save" disabled={saving}><Save size={18} /> {saving ? "Salvataggio…" : "Salva modifiche"}</button>
     </form>}
     <section className="settings-card settings-danger"><h2>Gestione avanzata</h2>
       {role === "owner" ? <>
