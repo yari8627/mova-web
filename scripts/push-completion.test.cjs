@@ -27,9 +27,14 @@ test('migration has composite session FK, unique ledger and no historical role t
 
 test('half-hour DST folds are rejected as ambiguous',()=>{const t={startDate:new Date('2027-04-04T12:00Z'),endDate:new Date('2027-04-04T12:00Z')};assert.equal(reminders.activityInstant(t,{day:1,time:'01:45',latitude:-31.55,longitude:159.08}),null);});
 
-test('daily tomorrow sends trip, booking and activity with exact destinations and three independent preferences',()=>{
- const t=trip(),now=Date.parse('2027-01-14T08:30Z'),due=reminders.duePushReminders(t,null,now);assert.equal(due.length,3);assert(due.find(x=>x.key.startsWith('trip:')).payload.url.endsWith('/overview'));assert(due.find(x=>x.key.startsWith('booking:')).payload.url.includes('?booking=b1'));assert(due.find(x=>x.key.startsWith('activity:')).payload.url.endsWith('#activity-a1'));
- for(const field of ['tripReminders','bookingUpdates','activityReminders']){const pref={tripReminders:true,bookingUpdates:true,activityReminders:true,[field]:false};assert.equal(reminders.duePushReminders(t,pref,now).length,2);}
+test('tomorrow defaults preserve departure ON and activity OFF; saved opt-ins and opt-outs win',()=>{
+ const t=trip(),now=Date.parse('2027-01-14T08:30Z');
+ const due=reminders.duePushReminders(t,null,now);assert.equal(due.length,1);assert(due[0].payload.url.endsWith('/overview'));
+ assert.equal(due[0].payload.body,'La tua prossima avventura inizia domani! 🎈 Tutto pronto per Roma?');
+ const enabled={tripReminders:true,bookingUpdates:true,activityReminders:true};
+ const all=reminders.duePushReminders(t,enabled,now);assert.equal(all.length,2);assert(all.find(x=>x.key.startsWith('activity:')).payload.url.endsWith('#activity-a1'));
+ assert.equal(reminders.duePushReminders(t,{...enabled,activityReminders:false},now).length,1);
+ assert.equal(reminders.duePushReminders(t,{...enabled,tripReminders:false},now).length,1);
  assert.equal(reminders.duePushReminders(t,{tripReminders:false,bookingUpdates:false,activityReminders:false},now).length,0);
  const again=reminders.duePushReminders(t,null,now+3600000);assert.deepEqual(due.map(x=>x.key),again.map(x=>x.key));
  assert.equal(reminders.duePushReminders(t,null,Date.parse('2027-01-15T08:30Z')).length,0);
@@ -42,12 +47,12 @@ test('trip does not require a departure booking; incomplete or done events and a
  incomplete.archivedAt=new Date();assert.equal(reminders.duePushReminders(incomplete,null,now).length,0);
 });
 test('destination calendar is independent of server UTC and remains tomorrow across DST',()=>{
- const now=Date.parse('2027-01-13T23:30Z'),t=trip();assert.equal(reminders.civilDay(now,'Europe/Oslo'),'2027-01-14');assert.equal(reminders.duePushReminders(t,null,now).length,3);
- for(const [date,instant] of [['2027-03-28','2027-03-27T08:30Z'],['2027-10-31','2027-10-30T08:30Z']]){t.startDate=new Date(date+'T12:00Z');t.endDate=new Date(date+'T12:00Z');t.activities.forEach(a=>a.time='12:00');t.bookings=[];assert.equal(reminders.duePushReminders(t,null,Date.parse(instant)).length,2);}
+ const now=Date.parse('2027-01-13T23:30Z'),t=trip();assert.equal(reminders.civilDay(now,'Europe/Oslo'),'2027-01-14');assert.equal(reminders.duePushReminders(t,null,now).length,1);
+ for(const [date,instant] of [['2027-03-28','2027-03-27T08:30Z'],['2027-10-31','2027-10-30T08:30Z']]){t.startDate=new Date(date+'T12:00Z');t.endDate=new Date(date+'T12:00Z');t.activities.forEach(a=>a.time='12:00');t.bookings=[];assert.equal(reminders.duePushReminders(t,{tripReminders:true,activityReminders:true,bookingUpdates:true},Date.parse(instant)).length,2);}
 });
 test('automatic transport never emits Topic in actual encrypted request',async()=>{
  const wp=await import('web-push'),vapid=wp.generateVAPIDKeys();let built=0;
  await transportPush(subscription,{title:'NAMI Travel',body:'synthetic',url:'/trips/t1',tag:'dedupe'},{...vapid,subject:'https://nami.test'},async(sub,body,options)=>{const req=wp.generateRequestDetails(sub,body,options);assert(!Object.keys(req.headers).some(k=>k.toLowerCase()==='topic'));built++;return{statusCode:201};});assert.equal(built,1);
 });
 
-test('confirmed lodging bounds give a tomorrow reminder without treating them as exact appointments',()=>{const t=trip();t.bookings[0]={...t.bookings[0],source:'email',type:'hotel',startDate:new Date('2027-01-15T14:00Z'),notes:'Limiti orari origine Gmail (non appuntamenti): 2027-01-15T15:00+01:00'};const due=reminders.duePushReminders(t,null,Date.parse('2027-01-14T08:30Z'));assert(due.some(r=>r.key.startsWith('booking:')));assert(due.find(r=>r.key.startsWith('booking:')).payload.body.includes('domani'));});
+test('confirmed lodging bounds are never appointment reminders, tomorrow or three hours before',()=>{const t=trip();t.bookings[0]={...t.bookings[0],source:'email',type:'hotel',startDate:new Date('2027-01-15T14:00Z'),notes:'Limiti orari origine Gmail (non appuntamenti): 2027-01-15T15:00+01:00'};for(const now of [Date.parse('2027-01-14T08:30Z'),Date.parse('2027-01-15T11:00Z')])assert(!reminders.duePushReminders(t,null,now,0).some(r=>r.key.startsWith('booking:')));});

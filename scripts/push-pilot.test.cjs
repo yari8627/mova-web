@@ -41,7 +41,7 @@ test('send uses fixed greeting, finite timeout and no retry; provider acceptance
  assert.equal(await core.sendPilot(fixture(),config,async(sub,payload,opts)=>{calls++;assert.equal(JSON.parse(payload).body,'Ciao da NAMI! 🎈');assert.equal(JSON.parse(payload).url,'/');assert.equal(opts.timeout,5000);assert.equal(opts.TTL,300);return{statusCode:201};}),'accepted');assert.equal(calls,1);
  for(const [code,status] of [[410,'subscription_expired'],[403,'vapid_error'],[429,'rate_limited'],[500,'uncertain']]){let attempts=0;assert.equal(await core.sendPilot(fixture(),config,async()=>{attempts++;throw{statusCode:code,body:'private'};}),status);assert.equal(attempts,1);}
 });
-function routeHarness(){const e=env(),jobs=[],logs=[],sends=[];let user={id:e.NAMI_PUSH_PILOT_USER_ID};const load=loader({'next/server':{after:fn=>jobs.push(fn)},'../../../lib/auth':{currentUser:async()=>user},'web-push':{sendNotification:async(...args)=>{sends.push(args);return{statusCode:201};}}},{process:{env:e},setTimeout:(fn,delay)=>{assert.equal(delay,12000);fn();},console:{info:s=>logs.push(s)}});return{route:load('app/api/push-pilot/route.ts'),jobs,logs,sends,e,user:v=>user=v};}
+function routeHarness(onDelay=()=>{}){const e=env(),jobs=[],logs=[],sends=[];let user={id:e.NAMI_PUSH_PILOT_USER_ID};const load=loader({'next/server':{after:fn=>jobs.push(fn)},'../../../lib/auth':{currentUser:async()=>user},'web-push':{sendNotification:async(...args)=>{sends.push(args);return{statusCode:201};}}},{process:{env:e},setTimeout:(fn,delay)=>{assert.equal(delay,12000);onDelay(e);fn();},console:{info:s=>logs.push(s)}});return{route:load('app/api/push-pilot/route.ts'),jobs,logs,sends,e,user:v=>user=v};}
 const request=(ticket,extra={},headers={})=>new Request('https://mova-web-flax.vercel.app/api/push-pilot',{method:'POST',headers:{origin:'https://mova-web-flax.vercel.app','sec-fetch-site':'same-origin','content-type':'application/json',...headers},body:JSON.stringify({ticket,subscription:fixture(),...extra})});
 test('route defaults OFF, rejects anonymous and non-pilot, exposes only public key and ticket',async()=>{
  const h=routeHarness();h.user(null);assert.equal((await h.route.GET()).status,403);h.user({id:'other'});assert.equal((await h.route.GET()).status,403);h.user({id:h.e.NAMI_PUSH_PILOT_USER_ID});const result=await h.route.GET();assert.equal(result.headers.get('cache-control'),'private, no-store');assert.deepEqual(Object.keys(await result.json()).sort(),['publicKey','ticket']);delete h.e.NAMI_PUSH_PILOT_USER_ID;assert.equal((await h.route.GET()).status,404);assert.equal(h.sends.length,0);
@@ -124,4 +124,33 @@ test('automatic reminder enable reuses current subscription and explicit disable
 });
 test('automatic reminders iPhone Home and denied permission block registration',async()=>{
  for(const opts of [{standalone:false},{permission:'denied'}]){const h=browserHarness({...opts,componentFile:'app/components/push-reminders.tsx'});await h.mount();await h.find('Attiva promemoria su questo dispositivo').props.onClick();assert.equal(h.calls.filter(c=>c?.method==='POST').length,0);assert(h.status());}
+});
+
+
+test('global kill switch blocks manual GET and POST without queuing or sending',async()=>{
+ const h=routeHarness(),{ticket}=await(await h.route.GET()).json();
+ h.e.NAMI_PUSH_KILL_SWITCH='true';
+ assert.equal((await h.route.GET()).status,503);
+ assert.equal((await h.route.POST(request(ticket))).status,503);
+ assert.equal(h.jobs.length,0);assert.equal(h.sends.length,0);
+});
+test('global kill switch activated during the 12 second wait suppresses queued manual send',async()=>{
+ const h=routeHarness(e=>{e.NAMI_PUSH_KILL_SWITCH='true';}),{ticket}=await(await h.route.GET()).json();
+ assert.equal((await h.route.POST(request(ticket))).status,202);
+ await h.jobs[0]();assert.equal(h.sends.length,0);
+ assert.deepEqual(h.logs,['NAMI push pilot: suspended']);
+});
+test('manual sender rechecks kill switch even with config captured before suspension',async()=>{
+ const e=env(),core=loader({'web-push':{}},{process:{env:e}})('lib/push-pilot.ts'),config=core.pilotConfig();let calls=0;
+ e.NAMI_PUSH_KILL_SWITCH='true';
+ assert.equal(await core.sendPilot(fixture(),config,async()=>{calls++;return{statusCode:201};}),'suspended');
+ assert.equal(calls,0);
+});
+test('general OFF and global kill switch released during wait allow only authorized pilot',async()=>{
+ const h=routeHarness(e=>{e.NAMI_PUSH_KILL_SWITCH='false';});
+ h.e.NAMI_PUSH_GENERAL_ENABLED='false';h.e.NAMI_PUSH_GENERAL_ROLLOUT_PERCENT='0';h.e.NAMI_PUSH_KILL_SWITCH='false';
+ h.user({id:'other'});assert.equal((await h.route.POST(request('invalid'))).status,403);assert.equal(h.jobs.length,0);
+ h.user({id:h.e.NAMI_PUSH_PILOT_USER_ID});const {ticket}=await(await h.route.GET()).json();
+ assert.equal((await h.route.POST(request(ticket))).status,202);
+ h.e.NAMI_PUSH_KILL_SWITCH='true';await h.jobs[0]();assert.equal(h.sends.length,1);
 });

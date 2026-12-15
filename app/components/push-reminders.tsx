@@ -26,7 +26,7 @@ export default function PushReminders() {
         else sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
         const response=await fetch('/api/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(sub.toJSON())});
         if(!response.ok)throw Error('Registrazione promemoria non completata. Riprova.');
-        setConfig({...config,registered:true});setMessage('Promemoria attivi su questo dispositivo. Controllo giornaliero, senza orario preciso.');
+        setConfig({...config,registered:true});setMessage('Promemoria attivi su questo dispositivo. Riceverai le categorie abilitate, quando disponibili.');
       }else{
         const response=await fetch('/api/push',{method:'DELETE'});if(!response.ok)throw Error('Disattivazione non confermata. Riprova.');
         // Keep the browser subscription: the independent pilot can still use it.
@@ -35,5 +35,5 @@ export default function PushReminders() {
     }catch(e){setMessage(e instanceof Error?e.message:'Operazione non completata.');}
     finally{pending.current=false;setBusy(false);}
   }
-  return <section aria-label="Promemoria automatici" style={{padding:'16px 0',minWidth:0}}><h2>Promemoria automatici</h2><p role="status" aria-live="polite" style={{overflowWrap:'anywhere'}}>{message}</p><p>Il giorno prima, secondo il fuso della destinazione quando identificabile. Le tre preferenze qui sotto valgono per tutti i tuoi dispositivi registrati. La disconnessione dall’account revoca i promemoria di quella sessione.</p>{config?.ready&&<button type="button" className="primary-button" disabled={busy} onClick={()=>act(!config.registered)}>{config.registered?'Disattiva promemoria su questo dispositivo':'Attiva promemoria su questo dispositivo'}</button>}</section>;
+  return <section aria-label="Promemoria automatici" style={{padding:'16px 0',minWidth:0}}><h2>Promemoria automatici</h2><p role="status" aria-live="polite" style={{overflowWrap:'anywhere'}}>{message}</p><p>Partenza e attività il giorno prima, secondo il fuso della destinazione quando identificabile. Prenotazioni circa 3 ore prima, quando il servizio è abilitato: gli avvisi possono arrivare più tardi e vengono saltati se troppo in ritardo. Le attività sono disattivate per impostazione iniziale. Le tre preferenze qui sotto valgono per tutti i tuoi dispositivi registrati. La disconnessione dall’account revoca i promemoria di quella sessione.</p>{config?.ready&&<button type="button" className="primary-button" disabled={busy} onClick={()=>act(!config.registered)}>{config.registered?'Disattiva promemoria su questo dispositivo':'Attiva promemoria su questo dispositivo'}</button>}</section>;
 }

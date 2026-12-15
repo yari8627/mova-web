@@ -3,6 +3,9 @@ import * as webpush from "web-push";
 import { PushError, type PushSubscriptionData } from "./push-pilot-policy";
 
 export const PILOT_ORIGIN = "https://mova-web-flax.vercel.app";
+export function pilotPushSuspended() {
+  return process.env.NAMI_PUSH_KILL_SWITCH === "true";
+}
 export function pilotConfig() {
   try {
     const pilot = process.env.NAMI_PUSH_PILOT_USER_ID;
@@ -41,6 +44,8 @@ export function safeApplePushReason(body: unknown): string | null {
   } catch { return null; }
 }
 export async function sendPilot(subscription: PushSubscriptionData, config: NonNullable<ReturnType<typeof pilotConfig>>, send=webpush.sendNotification) {
+  // Re-read after the route delay, including callers holding an older config.
+  if (pilotPushSuspended()) return "suspended";
   const started = Date.now();
   const report = (outcome: "accepted" | "rejected" | "timeout" | "unknown", category: string, httpStatus: number | null, appleReason: string | null = null) => {
     console.info("NAMI push pilot delivery", { outcome, category, httpStatus, appleReason, durationMs: Math.max(0, Date.now() - started) });

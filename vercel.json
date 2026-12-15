@@ -3,10 +3,6 @@
     {
       "path": "/api/cron/attachments",
       "schedule": "0 4 * * *"
-    },
-    {
-      "path": "/api/cron/push",
-      "schedule": "0 8 * * *"
     }
   ]
 }

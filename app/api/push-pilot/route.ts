@@ -1,12 +1,13 @@
 import { after } from "next/server";
 import { currentUser } from "../../../lib/auth";
-import { PILOT_ORIGIN, pilotConfig, issuePilotTicket, consumePilotTicket, pilotBody, validatePilotCurve, sendPilot } from "../../../lib/push-pilot";
+import { PILOT_ORIGIN, pilotPushSuspended, pilotConfig, issuePilotTicket, consumePilotTicket, pilotBody, validatePilotCurve, sendPilot } from "../../../lib/push-pilot";
 import { PushError, validatePushSubscription } from "../../../lib/push-pilot-policy";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export const maxDuration=30;
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store","Vary":"Cookie"}});
 async function actor(){
+  if(pilotPushSuspended())throw new PushError(503,"Promemoria sospesi.");
   const config=pilotConfig();if(!config)throw new PushError(404,"Prova non disponibile.");
   const user=await currentUser();if(!user||user.id!==config.pilot)throw new PushError(403,"Prova non disponibile per questo account.");
   return {user,config};

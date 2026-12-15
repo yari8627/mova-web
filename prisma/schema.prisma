@@ -135,6 +135,8 @@ model PushJobState {
   id String @id
   leaseUntil DateTime
   cursorUserId String @default("")
+  checkpoint String @default("")
+  bookingStartedAt DateTime?
 }
 
 model Activity {
@@ -267,7 +269,7 @@ model NotificationPreference {
   expenseUpdates     Boolean @default(true)
   documentUpdates    Boolean @default(true)
   tripReminders      Boolean @default(true)
-  activityReminders  Boolean @default(true)
+  activityReminders  Boolean @default(false)
   reminderDaysBefore Int     @default(7)
   activityHoursBefore Int    @default(24)
   user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
