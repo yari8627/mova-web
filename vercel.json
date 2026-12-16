@@ -4,5 +4,13 @@
       "path": "/api/cron/attachments",
       "schedule": "0 4 * * *"
     }
-  ]
+  ],
+  "schedules": {
+    "nami-push-reminders": {
+      "schedule": "*/15 * * * *",
+      "timezone": "UTC",
+      "path": "/api/cron/push",
+      "requestMethod": "GET"
+    }
+  }
 }
